@@ -69,6 +69,7 @@ const fb = () => window._fb;
 function getDB() {
   return new Promise((resolve, reject) => {
     if (window._firebaseReady) return resolve(window._db);
+    if (window._firebaseError) return reject(window._firebaseError);
     document.addEventListener('firebase-ready', () => resolve(window._db), { once: true });
     document.addEventListener('firebase-error', () => reject(window._firebaseError), { once: true });
   });
