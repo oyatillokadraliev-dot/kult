@@ -70,8 +70,19 @@ function getDB() {
   return new Promise((resolve, reject) => {
     if (window._firebaseReady) return resolve(window._db);
     if (window._firebaseError) return reject(window._firebaseError);
-    document.addEventListener('firebase-ready', () => resolve(window._db), { once: true });
-    document.addEventListener('firebase-error', () => reject(window._firebaseError), { once: true });
+
+    const timeoutId = setTimeout(() => {
+      reject(new Error('firebase_timeout'));
+    }, 8000);
+
+    document.addEventListener('firebase-ready', () => {
+      clearTimeout(timeoutId);
+      resolve(window._db);
+    }, { once: true });
+    document.addEventListener('firebase-error', () => {
+      clearTimeout(timeoutId);
+      reject(window._firebaseError);
+    }, { once: true });
   });
 }
 
