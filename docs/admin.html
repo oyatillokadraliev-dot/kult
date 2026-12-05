@@ -1131,6 +1131,34 @@ async function loadRecurring() {
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((r) => r.active !== false)
     .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+
+  // ВАЖНО: прикрепление — одноразовое. При создании генерируется РОВНО sessionsLeft
+  // будущих тренировок (см. комментарий в generateRecurringBookings ниже), и это НЕ
+  // продлевается само по себе. Если этот изначально сгенерированный пакет закончился
+  // (клиент был прикреплён, скажем, 2 месяца назад с 12 занятиями на месяц вперёд),
+  // клиент продолжает числиться "прикреплённым" здесь, в этой таблице, — но у тренера
+  // в кабинете он уже НЕ появится, потому что для него физически не осталось ни одной
+  // будущей записи в bookings. Без этой проверки это выглядит как баг ("клиент же
+  // прикреплён, почему тренер его не видит?"), хотя на самом деле это ожидаемое
+  // поведение модели — просто нужно прикрепить клиента заново. Помечаем такие
+  // прикрепления явно, чтобы админ видел это сразу в списке, а не докапывался сам.
+  const now = new Date();
+  await Promise.all(recurringCache.map(async (r) => {
+    try {
+      const bSnap = await db.collection('bookings')
+        .where('recurringId', '==', r.id)
+        .where('status', '==', 'upcoming')
+        .get();
+      r.remainingBookings = bSnap.docs.filter((d) => {
+        const td = d.data().trainingDate;
+        return td && new Date(td) >= now;
+      }).length;
+    } catch (e) {
+      console.error('Не удалось посчитать оставшиеся тренировки для', r.id, e);
+      r.remainingBookings = null; // не смогли проверить — не показываем ни "ок", ни предупреждение
+    }
+  }));
+
   renderRecurring();
 }
 
@@ -1143,15 +1171,20 @@ async function loadClientsForRecurring() {
 function renderRecurring() {
   const tbody = document.getElementById('recurring-tbody');
   tbody.innerHTML = recurringCache.length
-    ? recurringCache.map((r) => `
-      <tr>
-        <td>${esc(r.userName || '—')}<div style="font-size:12px;color:var(--muted)"><code>+${esc(r.phone || '')}</code></div></td>
+    ? recurringCache.map((r) => {
+      const ranOut = r.remainingBookings === 0;
+      return `
+      <tr${ranOut ? ' style="background:rgba(220,38,38,.04)"' : ''}>
+        <td>${esc(r.userName || '—')}<div style="font-size:12px;color:var(--muted)"><code>+${esc(r.phone || '')}</code></div>
+          ${ranOut ? '<div style="font-size:12px;color:var(--red);font-weight:500;margin-top:2px">⚠️ Сгенерированные тренировки закончились — тренер его не увидит, нужно прикрепить заново</div>' : ''}
+        </td>
         <td>${esc(r.slotName || '—')}</td>
         <td>${esc(r.trainerName || '—')}</td>
         <td>${esc(r.time || '—')}</td>
         <td>${esc(r.daysLabel || '—')}</td>
         <td><button class="btn btn-d btn-sm" onclick="unassignRecurring('${esc(r.id)}')">Отвязать</button></td>
-      </tr>`).join('')
+      </tr>`;
+    }).join('')
     : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">Постоянных клиентов пока нет</td></tr>';
 }
 
