@@ -69,20 +69,8 @@ const fb = () => window._fb;
 function getDB() {
   return new Promise((resolve, reject) => {
     if (window._firebaseReady) return resolve(window._db);
-    if (window._firebaseError) return reject(window._firebaseError);
-
-    const timeoutId = setTimeout(() => {
-      reject(new Error('firebase_timeout'));
-    }, 8000);
-
-    document.addEventListener('firebase-ready', () => {
-      clearTimeout(timeoutId);
-      resolve(window._db);
-    }, { once: true });
-    document.addEventListener('firebase-error', () => {
-      clearTimeout(timeoutId);
-      reject(window._firebaseError);
-    }, { once: true });
+    document.addEventListener('firebase-ready', () => resolve(window._db), { once: true });
+    document.addEventListener('firebase-error', () => reject(window._firebaseError), { once: true });
   });
 }
 
@@ -1141,7 +1129,18 @@ async function cancelBook(id) {
       if (!bookSnap.exists) return;
       const userSnap = await tx.get(userRef);
  
-      tx.delete(bookRef);
+      // ФИКС: раньше запись при отмене клиентом полностью УДАЛЯЛАСЬ — из-за этого
+      // тренер никак не узнавал об отмене разовой записи (ни на сайте — показывать
+      // уже нечего, документ стёрт, — ни в боте, т.к. его периодическая проверка
+      // ищет именно документы со статусом cancelled_by_client, а не удалённые).
+      // Теперь, как и для постоянных тренировок, МЯГКО отменяем (меняем статус,
+      // пишем время/канал отмены) — это даёт тренеру то же предупреждение
+      // "Отменили сегодня" и одинаковое поведение для разовых и постоянных записей.
+      tx.update(bookRef, {
+        status: 'cancelled_by_client',
+        cancelledAt: new Date().toISOString(),
+        cancelledVia: 'client_site',
+      });
  
       // Возвращаем занятие если счётчик задан
       const currentLeft = userSnap.exists ? userSnap.data().sessionsLeft : null;
@@ -1152,7 +1151,7 @@ async function cancelBook(id) {
       }
     });
  
-    bookings = bookings.filter((b) => b.id !== id);
+    bookings = bookings.map((b) => (b.id === id ? { ...b, status: 'cancelled_by_client' } : b));
     renderLK();
     toast('Запись отменена, занятие возвращено');
   } catch (e) {
