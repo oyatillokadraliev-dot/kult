@@ -556,10 +556,15 @@ async function handleCb(cb){
       if(isRecurring){
         await ref.set({status:'cancelled_by_client',cancelledAt:new Date().toISOString(),cancelledVia:'client_bot'},{merge:true});
       }else{
+        // ФИКС: раньше разовая запись при отмене полностью УДАЛЯЛАСЬ — из-за этого
+        // тренер никак не узнавал об отмене на сайте (документ стёрт, показывать
+        // нечего), и даже в боте терялась история отмены. Теперь, как и постоянную,
+        // МЯГКО отменяем (меняем статус + пишем время/канал), а занятие возвращаем,
+        // так как для разовой записи оно было списано именно в момент бронирования.
         await db.runTransaction(async(tx)=>{
           const userRef=db.collection('users').doc(user.phone);
           const uSnap=await tx.get(userRef);
-          tx.delete(ref);
+          tx.update(ref,{status:'cancelled_by_client',cancelledAt:new Date().toISOString(),cancelledVia:'client_bot'});
           const currentLeft=uSnap.exists?uSnap.data().sessionsLeft:null;
           if(currentLeft!==null&&currentLeft!==undefined){
             tx.update(userRef,{sessionsLeft:currentLeft+1});
@@ -567,7 +572,7 @@ async function handleCb(cb){
         });
       }
       await answer(cb.id,isRecurring?'Эта тренировка отменена ✅':'Запись отменена, занятие возвращено ✅');
-      await notifyTrainerOfCancellation(booking,isRecurring?bookingId:null);
+      await notifyTrainerOfCancellation(booking,bookingId);
     }catch(e){
       console.error('Ошибка отмены записи:',e.message);
       await answer(cb.id,'Не удалось отменить запись',true);
@@ -632,7 +637,7 @@ async function handleCb(cb){
           await db.runTransaction(async(tx)=>{
             const userRef=db.collection('users').doc(booking.phone);
             const uSnap=await tx.get(userRef);
-            tx.update(ref,{status:'cancelled_by_client',confirmed:false});
+            tx.update(ref,{status:'cancelled_by_client',confirmed:false,cancelledAt:new Date().toISOString(),cancelledVia:'client_bot_reminder'});
             const currentLeft=uSnap.exists?uSnap.data().sessionsLeft:null;
             if(currentLeft!==null&&currentLeft!==undefined){
               tx.update(userRef,{sessionsLeft:currentLeft+1});
