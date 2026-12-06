@@ -180,6 +180,8 @@ async function markAttendanceWithSessionCharge(bookingId,status){
 const CANCEL_VIA_LABEL={client_site:'на сайте',client_bot:'в боте',client_bot_reminder:'в боте, из напоминания'};
 
 async function notifyTrainerOfCancellation(booking,bookingId){
+  const CLIENT_CANCEL_SOURCES = ['client_site', 'client_bot', 'client_bot_reminder'];
+if (!CLIENT_CANCEL_SOURCES.includes(booking.cancelledVia)) return;
   try{
     // Отвязку клиента делает сам администратор (admin.html, раздел "Постоянные") —
     // это не решение клиента, предупреждать тренера о ней не нужно (админ и так знает).
