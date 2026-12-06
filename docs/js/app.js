@@ -1326,8 +1326,11 @@ async function renderTC() {
       // "клиент отменил, ⚠️" было бы вводящим в заблуждение — админ и так знает,
       // что сделал это сам, предупреждать тренера не нужно.
       const activeClients = s.clients.filter((c) => c.status !== 'cancelled_by_client');
-      const cancelledClients = s.clients.filter((c) => c.status === 'cancelled_by_client' && c.cancelledVia !== 'admin_unassign');
-      return `
+      const CLIENT_CANCEL_SOURCES = ['client_site', 'client_bot', 'client_bot_reminder'];
+const cancelledClients = s.clients.filter(
+  (c) => c.status === 'cancelled_by_client' && CLIENT_CANCEL_SOURCES.includes(c.cancelledVia)
+);
+       return `
       <div class="tc-group">
         <div class="tc-group-header" onclick="toggleTC(${i})">
           <span class="tc-group-time">${esc(s.time)}</span>
