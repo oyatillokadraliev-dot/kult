@@ -768,40 +768,30 @@ async function confirmBook() {
   setBtn('btn-confirm-book', 'Записываем...', true);
   try {
     const db = await getDB();
+    const dateKey = bookingData.trainingDate.slice(0, 10);
+    const timeKey = (bookingData.time || '0000').replace(':', '');
+    const nameKey = bookingData.name.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_');
+    const bookId = `${user.phone}_${dateKey}_${timeKey}_${nameKey}`;
+
     const userRef = db.collection('users').doc(user.phone);
-    const bookRef = db.collection('bookings').doc();
+    const bookRef = db.collection('bookings').doc(bookId);
 
     await db.runTransaction(async (tx) => {
-      const userSnap = await tx.get(userRef);
+      const [userSnap, bookSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(bookRef)
+      ]);
       if (!userSnap.exists) throw new Error('no_user');
+      if (bookSnap.exists && bookSnap.data().status === 'upcoming') {
+        throw new Error('duplicate_booking');
+      }
 
       const currentLeft = userSnap.data().sessionsLeft;
       if (currentLeft !== null && currentLeft !== undefined && currentLeft <= 0) {
         throw new Error('no_sessions');
       }
 
-      // Серверная защита от дублей: если на этот же слот (телефон+название+время+дата)
-      // уже есть активная ("upcoming") запись — не создаём вторую. Это подстраховка
-      // на случай двух вкладок/устройств или сетевых ретраев, не зависящая от UI-флага выше.
-      // ФИКС: раньше здесь запрос собирался в "модульном" стиле Firebase SDK
-      // (fb().query/fb().collection/fb().where) и передавался в tx.get() той же
-      // транзакции, которая вся остальная — "compat"-стиля (db.collection().doc()).
-      // Смешивать два стиля SDK внутри одной транзакции нельзя — Firestore бросал
-      // внутреннюю ошибку несовпадения типов ("Expected type 'Vd', but it was: a
-      // custom Pd object"), и запись вообще не создавалась. Теперь запрос собран
-      // в том же compat-стиле, что и весь остальной confirmBook().
-      const dupQuery = await tx.get(
-        db.collection('bookings')
-          .where('phone', '==', user.phone)
-          .where('name', '==', bookingData.name)
-          .where('time', '==', bookingData.time)
-          .where('trainingDate', '==', bookingData.trainingDate)
-          .where('status', '==', 'upcoming')
-      );
-      if (!dupQuery.empty) throw new Error('duplicate_booking');
-
       tx.set(bookRef, { ...bookingData, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
-
       if (currentLeft !== null && currentLeft !== undefined) {
         tx.update(userRef, { sessionsLeft: currentLeft - 1 });
       }
