@@ -312,8 +312,8 @@ async function showTrainerSlotClients(chatId,trainer,slotIndex,msgId){
   const active=clients.filter(c=>c.status!=='cancelled_by_client');
   // Отвязки, сделанные самим админом (admin_unassign), не показываем как "отмену
   // клиентом" — это действие администратора, а не решение клиента.
-  const cancelled=clients.filter(c=>c.status==='cancelled_by_client'&&c.cancelledVia!=='admin_unassign');
-
+const CLIENT_CANCEL_SOURCES=['client_site','client_bot','client_bot_reminder'];
+const cancelled=clients.filter(c=>c.status==='cancelled_by_client'&&CLIENT_CANCEL_SOURCES.includes(c.cancelledVia));
   const todayLabel=new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long',weekday:'long'});
   let text=`🏋️‍♀️ <b>${s.name}</b>\n⏰ ${s.time} · сегодня, ${todayLabel}\n\n`;
   const rows=[];
