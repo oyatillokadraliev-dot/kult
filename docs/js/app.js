@@ -783,15 +783,20 @@ async function confirmBook() {
       // Серверная защита от дублей: если на этот же слот (телефон+название+время+дата)
       // уже есть активная ("upcoming") запись — не создаём вторую. Это подстраховка
       // на случай двух вкладок/устройств или сетевых ретраев, не зависящая от UI-флага выше.
+      // ФИКС: раньше здесь запрос собирался в "модульном" стиле Firebase SDK
+      // (fb().query/fb().collection/fb().where) и передавался в tx.get() той же
+      // транзакции, которая вся остальная — "compat"-стиля (db.collection().doc()).
+      // Смешивать два стиля SDK внутри одной транзакции нельзя — Firestore бросал
+      // внутреннюю ошибку несовпадения типов ("Expected type 'Vd', but it was: a
+      // custom Pd object"), и запись вообще не создавалась. Теперь запрос собран
+      // в том же compat-стиле, что и весь остальной confirmBook().
       const dupQuery = await tx.get(
-        fb().query(
-          fb().collection(db, 'bookings'),
-          fb().where('phone', '==', user.phone),
-          fb().where('name', '==', bookingData.name),
-          fb().where('time', '==', bookingData.time),
-          fb().where('trainingDate', '==', bookingData.trainingDate),
-          fb().where('status', '==', 'upcoming')
-        )
+        db.collection('bookings')
+          .where('phone', '==', user.phone)
+          .where('name', '==', bookingData.name)
+          .where('time', '==', bookingData.time)
+          .where('trainingDate', '==', bookingData.trainingDate)
+          .where('status', '==', 'upcoming')
       );
       if (!dupQuery.empty) throw new Error('duplicate_booking');
 
