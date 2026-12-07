@@ -41,13 +41,31 @@ function normPhone(raw){
   if(d.length===10)d='7'+d;
   return d;
 }
-function fmtDate(iso){
-  if(!iso)return'';
-  const d=new Date(iso);
-  const mo=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
-  const dn=['воскресенье','понедельник','вторник','среду','четверг','пятницу','субботу'];
-  return `${d.getDate()} ${mo[d.getMonth()]} (${dn[d.getDay()]}) в ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const parts = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Astrakhan',
+    day: 'numeric',
+    month: 'long',
+    weekday: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(d);
+  const get = (type) => (parts.find((p) => p.type === type) || {}).value || '';
+  const weekdayMap = {
+    воскресенье: 'воскресенье',
+    понедельник: 'понедельник',
+    вторник: 'вторник',
+    среда: 'среду',
+    четверг: 'четверг',
+    пятница: 'пятницу',
+    суббота: 'субботу',
+  };
+  const wd = weekdayMap[get('weekday').toLowerCase()] || get('weekday');
+  return `${get('day')} ${get('month')} (${wd}) в ${get('hour')}:${get('minute')}`;
 }
+
 function fmtDateNoTime(iso){
   if(!iso)return'';
   const d=new Date(iso);
@@ -219,13 +237,22 @@ const backBtn={inline_keyboard:[[{text:'← Главное меню',callback_da
 const AB_L={single:'🎟 Разовое (700 ₽)',ab8:'📦 8 тренировок (4 300 ₽)',ab12:'📦 12 тренировок (4 800 ₽)',ab16:'📦 16 тренировок (6 000 ₽)'};
 const AB_T={single:1,ab8:8,ab12:12,ab16:16};
 
-async function showMenu(chatId,user,msgId=null){
-  const name=(user.name||'').split(' ')[0]||'подруга';
-  const ab=user.abonement?AB_L[user.abonement]:'не выбран';
-  const text=`🏋️‍♀️ <b>Личный кабинет</b>\n\nПривет, <b>${name}</b>! 🤍\n\n📱 Телефон: <code>+${user.phone}</code>\n💳 Абонемент: ${ab}\n\nЧто хочешь узнать?`;
-  if(msgId)await edit(chatId,msgId,text,{reply_markup:mainMenu});
-  else await send(chatId,text,{reply_markup:mainMenu});
+async function showMenu(chatId, user, msgId = null) {
+  // Обновляем функцию showMenu с проверкой коллекции recurringAssignments
+  const name = (user.name || '').split(' ')[0] || 'подруга';
+  const ab = user.abonement ? AB_L[user.abonement] : 'не выбран';
+  const recSnap = await db.collection('recurringAssignments')
+    .where('phone', '==', user.phone)
+    .get();
+  const activeRec = recSnap.docs.map((d) => d.data()).filter((r) => r.active !== false);
+  const statusLine = activeRec.length
+    ? `🔄 Статус: <b>постоянный клиент</b> (${activeRec.map((r) => r.slotName).join(', ')})`
+    : `🎟 Статус: <b>разовые записи</b>`;
+  const text = `🏋️‍♀️ <b>Личный кабинет</b>\n\nПривет, <b>${name}</b>! 🤍\n\n📱 Телефон: <code>+${user.phone}</code>\n💳 Абонемент: ${ab}\n${statusLine}\n\nЧто хочешь узнать?`;
+  if (msgId) await edit(chatId, msgId, text, { reply_markup: mainMenu });
+  else await send(chatId, text, { reply_markup: mainMenu });
 }
+
 
 /* ═══════════════════════════════════════════════════════════
    ТРЕНЕР — меню и тексты
