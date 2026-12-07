@@ -333,17 +333,18 @@ const cancelled=clients.filter(c=>c.status==='cancelled_by_client'&&CLIENT_CANCE
         ]);
       });
     }
-    if(cancelled.length){
-      text+='\n\n⚠️ <b>Отменили сегодня:</b>';
-      cancelled.forEach(c=>{
-        const viaLabel=CANCEL_VIA_LABEL[c.cancelledVia]||'';
-        const typeLabel=c.source==='recurring'?'постоянная':'разовая';
-        const whenStr=c.cancelledAt?fmtDate(c.cancelledAt):'время не зафиксировано';
-        text+=`\n• ${c.userName||'—'} (${typeLabel}) · +${c.phone||''}\n   🕐 ${whenStr}${viaLabel?' ('+viaLabel+')':''}`;
-      });
-    }
+  if(cancelled.length){
+    text+='\n\n⚠️ <b>Отменили сегодня:</b>';
+    cancelled.forEach(c=>{
+      const viaLabel=CANCEL_VIA_LABEL[c.cancelledVia]||'';
+      const typeLabel=c.source==='recurring'?'постоянная':'разовая';
+      const whenStr=c.cancelledAt?fmtDate(c.cancelledAt):'время не зафиксировано';
+      text+=`\n• ${c.userName||'—'} (${typeLabel}) · +${c.phone||''}\n   🕐 ${whenStr}${viaLabel?' ('+viaLabel+')':''}`;
+    });
+  }
+}
+rows.push([{text:'← К тренировкам',callback_data:'t_schedule'}]);
 
-  rows.push([{text:'← К тренировкам',callback_data:'t_schedule'}]);
   await edit(chatId,msgId,text,{reply_markup:{inline_keyboard:rows}});
 }
 /* ═══════════════════════════════════════════════════════════
