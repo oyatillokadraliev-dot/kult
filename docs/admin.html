@@ -1342,17 +1342,23 @@ function upcomingDatesForDaysRC(daysStr, timeStr, fromDate, count) {
 async function generateRecurringBookings(recurring, count) {
   const now = new Date();
   const dates = upcomingDatesForDaysRC(recurring.daysLabel, recurring.time, now, count);
+  const trainerId = Object.keys(trainersCache).find((k) => trainersCache[k].name === recurring.trainerName) || null;
+  const timeKey = (recurring.time || '0000').replace(':', '');
+  const nameKey = recurring.slotName.replace(/[^a-zA-Zа-яА-Я0-9]/g, '_');
 
   for (const dt of dates) {
     const iso = dt.toISOString();
-    await db.collection('bookings').add({
+    const dateKey = iso.slice(0, 10);
+    const bookId = `${recurring.phone}_${dateKey}_${timeKey}_${nameKey}`;
+
+    await db.collection('bookings').doc(bookId).set({
       name: recurring.slotName,
       trainer: recurring.trainerName,
       time: recurring.time,
       days: recurring.daysLabel || '',
       phone: recurring.phone,
       userName: recurring.userName,
-      trainerKey: null,
+      trainerKey: trainerId,
       status: 'upcoming',
       trainingDate: iso,
       recurringId: recurring.id,
