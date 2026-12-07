@@ -333,9 +333,6 @@ const cancelled=clients.filter(c=>c.status==='cancelled_by_client'&&CLIENT_CANCE
         ]);
       });
     }
-
-    if(cancelled.length){
-      text+='\n\n⚠️ <b>Отменили сегодня:</b>';
     if(cancelled.length){
       text+='\n\n⚠️ <b>Отменили сегодня:</b>';
       cancelled.forEach(c=>{
