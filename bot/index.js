@@ -181,24 +181,19 @@ const CANCEL_VIA_LABEL={client_site:'на сайте',client_bot:'в боте',c
 
 async function notifyTrainerOfCancellation(booking,bookingId){
   const CLIENT_CANCEL_SOURCES = ['client_site', 'client_bot', 'client_bot_reminder'];
-if (!CLIENT_CANCEL_SOURCES.includes(booking.cancelledVia)) return;
+  if (!['client_site', 'client_bot', 'client_bot_reminder'].includes(booking.cancelledVia)) return;
   try{
-    // Отвязку клиента делает сам администратор (admin.html, раздел "Постоянные") —
-    // это не решение клиента, предупреждать тренера о ней не нужно (админ и так знает).
-    if(booking.cancelledVia==='admin_unassign')return;
     if(!booking.trainer)return;
     const tSnap=await db.collection('trainers').where('name','==',booking.trainer).limit(1).get();
     if(tSnap.empty)return;
     const trainer=tSnap.docs[0].data();
     if(!trainer.telegramChatId)return;
     const dateStr=booking.trainingDate?fmtDate(booking.trainingDate):(booking.days||'');
-    // Указываем КОГДА и ЧЕРЕЗ ЧТО клиент отменил — чтобы тренер мог при желании
-    // проверить это действие (например, спросить клиента напрямую), а не просто
-    // поверить сообщению бота на слово.
     const viaLabel=CANCEL_VIA_LABEL[booking.cancelledVia]||'';
+    const typeLabel=booking.source==='recurring'?'постоянная':'разовая';
     const whenStr=booking.cancelledAt?fmtDate(booking.cancelledAt):'только что';
     await send(trainer.telegramChatId,
-      `⚠️ <b>Клиент отменил тренировку</b>\n\n👤 ${booking.userName||booking.phone||'—'}\n🏋️‍♀️ ${booking.name}\n📆 Тренировка: ${dateStr}\n🕐 Отменено: ${whenStr}${viaLabel?' ('+viaLabel+')':''}\n\nСтоит иметь это в виду при планировании группы.`
+      `⚠️ <b>Клиент отменил тренировку (${typeLabel})</b>\n\n👤 ${booking.userName||booking.phone||'—'}\n🏋️‍♀️ ${booking.name}\n📆 Тренировка: ${dateStr}\n🕐 Отменено: ${whenStr}${viaLabel?' ('+viaLabel+')':''}\n\nСтоит иметь это в виду при планировании группы.`
     );
     if(bookingId){
       await db.collection('bookings').doc(bookingId).set({trainerNotified:true},{merge:true});
@@ -207,6 +202,7 @@ if (!CLIENT_CANCEL_SOURCES.includes(booking.cancelledVia)) return;
     console.error('Не удалось уведомить тренера об отмене:',e.message);
   }
 }
+
 
 /* ═══════════════════════════════════════════════════════════
    КЛИЕНТ — меню и тексты
@@ -340,13 +336,15 @@ const cancelled=clients.filter(c=>c.status==='cancelled_by_client'&&CLIENT_CANCE
 
     if(cancelled.length){
       text+='\n\n⚠️ <b>Отменили сегодня:</b>';
+    if(cancelled.length){
+      text+='\n\n⚠️ <b>Отменили сегодня:</b>';
       cancelled.forEach(c=>{
         const viaLabel=CANCEL_VIA_LABEL[c.cancelledVia]||'';
+        const typeLabel=c.source==='recurring'?'постоянная':'разовая';
         const whenStr=c.cancelledAt?fmtDate(c.cancelledAt):'время не зафиксировано';
-        text+=`\n• ${c.userName||'—'} · +${c.phone||''}\n   🕐 ${whenStr}${viaLabel?' ('+viaLabel+')':''}`;
+        text+=`\n• ${c.userName||'—'} (${typeLabel}) · +${c.phone||''}\n   🕐 ${whenStr}${viaLabel?' ('+viaLabel+')':''}`;
       });
     }
-  }
 
   rows.push([{text:'← К тренировкам',callback_data:'t_schedule'}]);
   await edit(chatId,msgId,text,{reply_markup:{inline_keyboard:rows}});
