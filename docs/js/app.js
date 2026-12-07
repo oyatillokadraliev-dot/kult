@@ -1361,15 +1361,14 @@ const cancelledClients = s.clients.filter(
           ${cancelledClients.length ? `
           <div style="margin:10px 14px 0;padding:10px 14px;background:rgba(220,38,38,.06);border-radius:8px">
             <div style="font-size:12px;font-weight:600;color:var(--red,#dc2626);margin-bottom:6px">⚠️ Отменили сегодня:</div>
-            ${cancelledClients.map((c) => {
+                        ${cancelledClients.map((c) => {
               const viaLabel = { client_site: 'на сайте', client_bot: 'в боте', client_bot_reminder: 'в боте, из напоминания' }[c.cancelledVia] || '';
-              // Если cancelledAt не записан (старая запись, отменённая до этого фикса) —
-              // честно показываем "время отмены не зафиксировано", а не скрываем молча.
+              const typeLabel = c.source === 'recurring' ? 'постоянная' : 'разовая';
               const whenText = c.cancelledAt
                 ? `отменила ${esc(fmtDateTimeShort(c.cancelledAt))}${viaLabel ? ' · ' + viaLabel : ''}`
                 : 'время отмены не зафиксировано (отменено до обновления)';
               return `
-              <div style="font-size:13px;color:var(--ink-muted,#78716C);padding:3px 0">${esc(c.userName || '—')} · +${esc(c.phone || '')} · ${whenText}</div>`;
+              <div style="font-size:13px;color:var(--ink-muted,#78716C);padding:3px 0">${esc(c.userName || '—')} (${typeLabel}) · +${esc(c.phone || '')} · ${whenText}</div>`;
             }).join('')}
           </div>` : ''}
         </div>
