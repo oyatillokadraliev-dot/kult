@@ -1319,15 +1319,24 @@ function upcomingDatesForDaysRC(daysStr, timeStr, fromDate, count) {
   const targetDows = (daysStr || '').split(',').map((s) => DAY_MAP_RC[s.trim()]).filter((x) => x !== undefined);
   if (!targetDows.length || count <= 0) return [];
   const [hh, mm] = (timeStr || '00:00').split(':').map(Number);
+  // ФИКС: раньше кандидат сравнивался с fromDate целиком, включая время суток.
+  // Из-за этого, если постоянного клиента прикрепляли уже ПОСЛЕ времени начала
+  // сегодняшней тренировки, сегодняшний день пропускался и первая сгенерированная
+  // тренировка уезжала на следующую подходящую дату (например, с пятницы на
+  // понедельник), хотя по факту клиент мог прийти на сегодняшнее занятие.
+  // Теперь сравниваем по календарному дню: сегодняшний день всегда включается в
+  // выборку, независимо от того, в котором часу было создано прикрепление.
+  const todayStart = new Date(fromDate);
+  todayStart.setHours(0, 0, 0, 0);
   const dates = [];
   let i = 0;
   // Защитный предел итераций (на случай некорректных данных), чтобы не уйти в бесконечный цикл.
   const maxIterations = count * 14 + 60;
   while (dates.length < count && i < maxIterations) {
-    const cand = new Date(fromDate);
+    const cand = new Date(todayStart);
     cand.setDate(cand.getDate() + i);
     cand.setHours(hh, mm, 0, 0);
-    if (targetDows.includes(cand.getDay()) && cand >= fromDate) dates.push(cand);
+    if (targetDows.includes(cand.getDay())) dates.push(cand);
     i++;
   }
   return dates;
