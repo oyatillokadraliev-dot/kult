@@ -238,12 +238,22 @@ async function dbUpdateBookingStatus(id, status) {
 async function dbGetTrainerBookings(trainerKey, trainerName) {
   const d = await getDB();
   const col = fb().collection(d, 'bookings');
+  
+  // Ограничиваем выборку последними 30 днями, чтобы не выкачивать всю историю клуба
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - 30);
+  const cutoffIso = cutoff.toISOString();
 
-  // Новые записи — по trainerKey
-  const byKey = await fb().getDocs(fb().query(col, fb().where('trainerKey', '==', trainerKey)));
-
-  // Старые записи — по имени тренера (без trainerKey)
-  const byName = await fb().getDocs(fb().query(col, fb().where('trainer', '==', trainerName)));
+  const byKey = await fb().getDocs(fb().query(
+    col,
+    fb().where('trainerKey', '==', trainerKey),
+    fb().where('trainingDate', '>=', cutoffIso)
+  ));
+  const byName = await fb().getDocs(fb().query(
+    col,
+    fb().where('trainer', '==', trainerName),
+    fb().where('trainingDate', '>=', cutoffIso)
+  ));
 
   const map = new Map();
   byKey.docs.forEach((doc) => map.set(doc.id, { id: doc.id, ...doc.data() }));
@@ -252,6 +262,7 @@ async function dbGetTrainerBookings(trainerKey, trainerName) {
   });
   return [...map.values()];
 }
+
 
 async function dbGetReviews(trainerKey) {
   const d = await getDB();
