@@ -130,29 +130,41 @@ async function loadScheduleFromDB() {
     const db = await getDB();
     const snap = await db.collection('schedule').get();
     const byDay = { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] };
-
     snap.docs.forEach((doc) => {
       const s = doc.data();
       if (!s.time || !s.name) return;
-      const days = GROUP_DAYS[s.group] || [];
-      days.forEach((dayKey) => {
+
+      // Читаем произвольные дни (['Вт', 'Чт']) или старую группу ('mwf' / 'tts')
+      let dayKeys = [];
+      if (Array.isArray(s.days) && s.days.length) {
+        dayKeys = s.days.map((d) => DAY_LABEL_TO_KEY[d.trim()]).filter(Boolean);
+      } else if (typeof s.days === 'string' && s.days.trim()) {
+        dayKeys = s.days.split(',').map((d) => DAY_LABEL_TO_KEY[d.trim()]).filter(Boolean);
+      } else {
+        dayKeys = GROUP_DAYS[s.group] || [];
+      }
+
+      const daysLabel = s.daysLabel || (Array.isArray(s.days) ? s.days.join(', ') : (GROUP_DAYS_LABEL[s.group] || ''));
+
+      dayKeys.forEach((dayKey) => {
+        if (!byDay[dayKey]) return;
         byDay[dayKey].push({
           id: doc.id,
           time: s.time,
           name: s.name,
           trainer: s.trainer || '',
           key: s.key || null,
-          group: s.group || '', 
+          group: s.group || '',
+          daysLabel,
         });
       });
     });
-    // Если в базе пусто — показываем запасное расписание Пн/Ср/Пт
+
     if (snap.empty) {
       ['mon', 'wed', 'fri'].forEach((dayKey) => {
-        byDay[dayKey] = FALLBACK_SCHEDULE_MWF.map((s) => ({ ...s, id: null }));
+        byDay[dayKey] = FALLBACK_SCHEDULE_MWF.map((s) => ({ ...s, id: null, daysLabel: 'Пн, Ср, Пт' }));
       });
     }
-
     Object.values(byDay).forEach((arr) => arr.sort((a, b) => a.time.localeCompare(b.time)));
     SCHEDULE = byDay;
   } catch (e) {
@@ -1228,8 +1240,7 @@ async function renderTC() {
   todaySlots.forEach((s) => {
     const key = `${s.time}|${s.name}`;
     if (!groups[key]) {
-      groups[key] = { time: s.time, name: s.name, daysLabel: GROUP_DAYS_LABEL[s.group] || '', clients: [] };
-    }
+      groups[key] = { time: s.time, name: s.name, daysLabel: s.daysLabel || GROUP_DAYS_LABEL[s.group] || '', clients: [] };    }
   });
   // Запись могла остаться от слота, который сегодня переименовали/удалили в админке —
   // чтобы не потерять её молча, заводим под неё отдельную группу (помечаем isOrphaned,
