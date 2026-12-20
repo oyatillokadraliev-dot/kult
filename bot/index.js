@@ -104,9 +104,16 @@ async function getTrainerSchedule(trainer){
   const snap=await db.collection('schedule').where('trainer','==',trainer.name).get();
   return snap.docs
     .map(d=>({id:d.id,...d.data()}))
-    .map(s=>({...s,days:GROUP_DAY_LABEL[s.group]||''}))
+    .map(s=>{
+      const daysStr = s.daysLabel
+        || (Array.isArray(s.days) ? s.days.join(', ') : (typeof s.days === 'string' && s.days.trim() ? s.days : ''))
+        || GROUP_DAY_LABEL[s.group]
+        || '';
+      return {...s, days: daysStr};
+    })
     .sort((a,b)=>String(a.time).localeCompare(String(b.time)));
 }
+
 
 /* ═══════════════════════════════════════════════════════════
    ПОСТОЯННЫЕ КЛИЕНТЫ (recurringAssignments)
