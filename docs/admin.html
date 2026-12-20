@@ -214,12 +214,14 @@ textarea{resize:vertical;min-height:90px}
           <div class="sec-title">Расписание</div>
           <button class="btn btn-p" onclick="openSlot()">+ Добавить</button>
         </div>
-        <div class="tabs">
+               <div class="tabs">
           <button class="tab active" onclick="schedTab('mwf',this)">Пн / Ср / Пт</button>
           <button class="tab" onclick="schedTab('tts',this)">Вт / Чт / Сб</button>
+          <button class="tab" onclick="schedTab('all',this)">Все слоты</button>
         </div>
         <div id="sched-mwf"></div>
         <div id="sched-tts" style="display:none"></div>
+        <div id="sched-all" style="display:none"></div>
       </div>
 
       <!-- TRAINERS -->
@@ -411,12 +413,18 @@ textarea{resize:vertical;min-height:90px}
     </div>
     <div class="row row-2">
       <div class="fg"><label>Время</label><input id="sl-time" type="time"></div>
-      <div class="fg"><label>Дни</label>
-        <select id="sl-group">
-          <option value="mwf">Пн / Ср / Пт</option>
-          <option value="tts">Вт / Чт / Сб</option>
-        </select>
-      </div>
+<div class="fg" style="grid-column: 1 / -1;">
+  <label>Дни недели</label>
+  <div id="sl-days-box" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+    <label style="display:flex;align-items:center;gap:5px;text-transform:none;font-size:14px;color:var(--ink);cursor:pointer;background:var(--bg);padding:6px 12px;border-radius:8px"><input type="checkbox" value="Пн" style="width:auto"> Пн</label>
+    <label style="display:flex;align-items:center;gap:5px;text-transform:none;font-size:14px;color:var(--ink);cursor:pointer;background:var(--bg);padding:6px 12px;border-radius:8px"><input type="checkbox" value="Вт" style="width:auto"> Вт</label>
+    <label style="display:flex;align-items:center;gap:5px;text-transform:none;font-size:14px;color:var(--ink);cursor:pointer;background:var(--bg);padding:6px 12px;border-radius:8px"><input type="checkbox" value="Ср" style="width:auto"> Ср</label>
+    <label style="display:flex;align-items:center;gap:5px;text-transform:none;font-size:14px;color:var(--ink);cursor:pointer;background:var(--bg);padding:6px 12px;border-radius:8px"><input type="checkbox" value="Чт" style="width:auto"> Чт</label>
+    <label style="display:flex;align-items:center;gap:5px;text-transform:none;font-size:14px;color:var(--ink);cursor:pointer;background:var(--bg);padding:6px 12px;border-radius:8px"><input type="checkbox" value="Пт" style="width:auto"> Пт</label>
+    <label style="display:flex;align-items:center;gap:5px;text-transform:none;font-size:14px;color:var(--ink);cursor:pointer;background:var(--bg);padding:6px 12px;border-radius:8px"><input type="checkbox" value="Сб" style="width:auto"> Сб</label>
+    <label style="display:flex;align-items:center;gap:5px;text-transform:none;font-size:14px;color:var(--ink);cursor:pointer;background:var(--bg);padding:6px 12px;border-radius:8px"><input type="checkbox" value="Вс" style="width:auto"> Вс</label>
+  </div>
+</div>
     </div>
     <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap">
       <button class="btn btn-p" onclick="saveSlot()">Сохранить</button>
@@ -682,70 +690,101 @@ async function loadDashboard() {
 }
 
 /* ── SCHEDULE ────────────────────────────────────── */
-let schedCache = {};
-async function loadSchedule() {
-  const snap = await db.collection('schedule').get();
-  schedCache = {};
-  snap.docs.forEach((d) => { schedCache[d.id] = { id: d.id, ...d.data() }; });
-  renderSched();
+const GROUP_DAYS_ARR = { mwf: ['Пн', 'Ср', 'Пт'], tts: ['Вт', 'Чт', 'Сб'] };
+const GROUP_DAYS_LABEL = { mwf: 'Пн, Ср, Пт', tts: 'Вт, Чт, Сб' };
+
+// Возвращает массив дней слота (работает и для нового поля days, и для старого group)
+function getSlotDays(s) {
+  if (Array.isArray(s.days) && s.days.length) return s.days;
+  if (typeof s.days === 'string' && s.days.trim()) return s.days.split(',').map((x) => x.trim()).filter(Boolean);
+  return GROUP_DAYS_ARR[s.group] || [];
 }
+
+function getSlotDaysLabel(s) {
+  return getSlotDays(s).join(', ');
+}
+
 function schedTab(tab, btn) {
   document.querySelectorAll('.tabs .tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
-  document.getElementById('sched-mwf').style.display = tab === 'mwf' ? 'block' : 'none';
-  document.getElementById('sched-tts').style.display = tab === 'tts' ? 'block' : 'none';
+  ['mwf', 'tts', 'all'].forEach((id) => {
+    const el = document.getElementById('sched-' + id);
+    if (el) el.style.display = tab === id ? 'block' : 'none';
+  });
 }
+
 function renderSched() {
-  ['mwf', 'tts'].forEach((g) => {
-    const slots = Object.values(schedCache)
-      .filter((s) => s.group === g)
-      .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+  const allSlots = Object.values(schedCache).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+  
+  const byTab = {
+    mwf: allSlots.filter((s) => getSlotDays(s).some((d) => ['Пн', 'Ср', 'Пт'].includes(d))),
+    tts: allSlots.filter((s) => getSlotDays(s).some((d) => ['Вт', 'Чт', 'Сб', 'Вс'].includes(d))),
+    all: allSlots,
+  };
+
+  ['mwf', 'tts', 'all'].forEach((g) => {
     const el = document.getElementById('sched-' + g);
+    if (!el) return;
+    const slots = byTab[g];
     el.innerHTML = slots.length
       ? slots.map((s) => `
         <div class="slot-row">
           <span style="font-size:18px;font-weight:500;color:var(--forest)">${esc(s.time)}</span>
-          <span>${esc(s.name)}</span>
+          <div>
+            <div>${esc(s.name)}</div>
+            <div style="font-size:12px;color:var(--gold);font-weight:500">${esc(getSlotDaysLabel(s))}</div>
+          </div>
           <span style="color:var(--muted)">${esc(s.trainer)}</span>
           <button class="btn btn-g btn-sm" onclick="openSlot('${esc(s.id)}')">Изменить</button>
         </div>`).join('')
       : '<div style="color:var(--muted);padding:16px">Нет слотов. Нажмите «+ Добавить»</div>';
   });
 }
+
 function openSlot(id) {
   const s = id ? schedCache[id] : null;
   document.getElementById('slot-id').value = id || '';
   document.getElementById('m-slot-title').textContent = id ? 'Изменить тренировку' : 'Добавить тренировку';
   document.getElementById('sl-name').value = s?.name || '';
   document.getElementById('sl-time').value = s?.time || '';
-  document.getElementById('sl-group').value = s?.group || 'mwf';
   document.getElementById('del-slot').style.display = id ? 'inline-flex' : 'none';
+
+  const activeDays = s ? getSlotDays(s) : ['Пн', 'Ср', 'Пт'];
+  document.querySelectorAll('#sl-days-box input[type="checkbox"]').forEach((cb) => {
+    cb.checked = activeDays.includes(cb.value);
+  });
+
   document.getElementById('sl-trainer').innerHTML = '<option value="">— выбери —</option>' +
     Object.values(trainersCache).map((t) =>
       `<option value="${esc(t.name)}"${t.name === s?.trainer ? ' selected' : ''}>${esc(t.name)}</option>`
     ).join('');
   openM('m-slot');
 }
+
 async function saveSlot() {
   const name = document.getElementById('sl-name').value.trim();
   const time = document.getElementById('sl-time').value;
   const trainer = document.getElementById('sl-trainer').value;
-  const group = document.getElementById('sl-group').value;
-  if (!name || !time || !trainer) return toast('Заполните все поля');
+  const days = [...document.querySelectorAll('#sl-days-box input[type="checkbox"]:checked')].map((cb) => cb.value);
+
+  if (!name || !time || !trainer) return toast('Заполните название, время и тренера');
+  if (!days.length) return toast('Выберите хотя бы один день недели');
+
+  // Для совместимости оставляем поле group, если дни строго совпадают со стандартными группами
+  const daysStr = days.join(',');
+  let group = 'custom';
+  if (daysStr === 'Пн,Ср,Пт') group = 'mwf';
+  else if (daysStr === 'Вт,Чт,Сб') group = 'tts';
+
   const id = document.getElementById('slot-id').value;
   const oldSlot = id ? schedCache[id] : null;
-  const data = { name, time, trainer, group };
+  const data = { name, time, trainer, days, daysLabel: days.join(', '), group };
 
   await safe(async () => {
     if (id) await db.collection('schedule').doc(id).set(data);
     else await db.collection('schedule').add(data);
   });
 
-  // ФИКС: когда редактируем УЖЕ СУЩЕСТВУЮЩИЙ слот и меняем название/время/тренера —
-  // уже сгенерированные ПРЕДСТОЯЩИЕ записи (bookings) сами по себе не обновляются,
-  // это независимые документы-снимки. Раньше это приводило к тому, что, например,
-  // бот присылал клиенту напоминание со старым временем тренировки, хотя в расписании
-  // уже стояло новое. Переносим такие записи на новые значения автоматически.
   let propagated = 0;
   if (oldSlot && (oldSlot.name !== name || oldSlot.time !== time || oldSlot.trainer !== trainer)) {
     try {
@@ -754,13 +793,13 @@ async function saveSlot() {
       console.error('Не удалось обновить существующие записи после изменения слота:', e);
     }
   }
-
   await loadSchedule();
   closeM('m-slot');
   toast(propagated
     ? `✅ Расписание сохранено, обновлено записей: ${propagated}`
     : '✅ Расписание сохранено');
 }
+
 
 /* См. комментарий в saveSlot() выше. Находит все ещё не прошедшие записи (bookings
    со статусом 'upcoming'), созданные под СТАРЫМИ значениями слота, и переносит их на
@@ -1209,7 +1248,7 @@ function openRecurring() {
   const slotSelect = document.getElementById('rc-slot');
   const slots = Object.values(schedCache).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
   slotSelect.innerHTML = slots.length
-    ? slots.map((s) => `<option value="${esc(s.id)}">${esc(s.time)} · ${esc(s.name)} · ${esc(s.trainer)} (${esc(GROUP_DAYS_LABEL[s.group] || '')})</option>`).join('')
+    ? slots.map((s) => `<option value="${esc(s.id)}">${esc(s.time)} · ${esc(s.name)} · ${esc(s.trainer)} (${esc(getSlotDaysLabel(s))})</option>`).join('')
     : '<option value="">Нет доступных тренировок — сначала добавьте расписание</option>';
 
   document.getElementById('rc-hint').textContent = '';
@@ -1296,7 +1335,7 @@ async function saveRecurring() {
       slotName: slot.name,
       time: slot.time,
       group: slot.group,
-      daysLabel: GROUP_DAYS_LABEL[slot.group] || '',
+      daysLabel: getSlotDaysLabel(slot),
       trainerName: slot.trainer,
       sessionsGenerated: sessionsLeft, // сколько тренировок было сгенерировано при создании — для справки
       active: true,
