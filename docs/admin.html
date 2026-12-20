@@ -1238,9 +1238,6 @@ function renderRecurring() {
     }).join('')
     : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px">Постоянных клиентов пока нет</td></tr>';
 }
-
-const GROUP_DAYS_LABEL = { mwf: 'Пн, Ср, Пт', tts: 'Вт, Чт, Сб' };
-
 function openRecurring() {
   document.getElementById('rc-client-search').value = '';
   renderRecurringClientSelect(clientsCache);
