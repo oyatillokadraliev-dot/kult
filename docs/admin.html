@@ -690,6 +690,14 @@ async function loadDashboard() {
 }
 
 /* ── SCHEDULE ────────────────────────────────────── */
+let schedCache = {};
+async function loadSchedule() {
+  const snap = await db.collection('schedule').get();
+  schedCache = {};
+  snap.docs.forEach((d) => { schedCache[d.id] = { id: d.id, ...d.data() }; });
+  renderSched();
+}
+
 const GROUP_DAYS_ARR = { mwf: ['Пн', 'Ср', 'Пт'], tts: ['Вт', 'Чт', 'Сб'] };
 const GROUP_DAYS_LABEL = { mwf: 'Пн, Ср, Пт', tts: 'Вт, Чт, Сб' };
 
